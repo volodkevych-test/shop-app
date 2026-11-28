@@ -9,7 +9,7 @@ case "$1" in
   unit)
     pnpm test ;;
   security)
-    gitleaks dir . --no-banner --redact
+    gitleaks dir . --no-banner --redact --config .gitleaks.toml
     osv-scanner scan source --lockfile pnpm-lock.yaml
     semgrep scan --config p/default --error --severity ERROR --metrics off --quiet \
       --exclude node_modules --exclude e2e/test-results .
