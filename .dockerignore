@@ -1,0 +1,18 @@
+# Keep the build context small and free of host build output; images install and build from source.
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/reports
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+.git
+.github
+.omc
+ci
+e2e
+*.md
