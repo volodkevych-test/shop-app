@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Test double for the AWS CLI. Behaviour is scripted through files in $AWS_STUB_DIR.
+echo "$*" >> "$AWS_STUB_DIR/calls"
+case "$1 $2" in
+  "dynamodb scan") cat "$AWS_STUB_DIR/scan.json" ;;
+  "dynamodb update-item")
+    slot=$(sed -E 's/.*"slot":\{"S":"([^"]+)".*/\1/' <<<"$*")
+    if [[ -f "$AWS_STUB_DIR/busy-$slot" ]]; then
+      echo "An error occurred (ConditionalCheckFailedException) when calling the UpdateItem operation" >&2; exit 254
+    fi
+    if [[ -f "$AWS_STUB_DIR/fail" ]]; then echo "AccessDenied for arn:aws:iam::$(printf "9%.0s" {1..12}):role/x" >&2; exit 254; fi
+    ;;
+  "ecr describe-images") [[ -f "$AWS_STUB_DIR/image-$(sed -E 's/.*shop\/([a-z]+).*imageTag=([^ ]+).*/\1-\2/' <<<"$*")" ]] || exit 254 ;;
+  *) echo "unexpected aws call: $*" >&2; exit 99 ;;
+esac
