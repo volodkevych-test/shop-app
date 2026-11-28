@@ -1,0 +1,135 @@
+# Required checks for pull requests and the merge queue.
+# GitHub applies the same required checks to pull requests and merge groups, so every
+# job runs on both events: PR jobs do real work on pull_request and pass through on
+# merge_group, and merge-gate does the opposite.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: us-west-2
+
+jobs:
+  pr-check:
+    name: ${{ matrix.stage }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        stage: [build, unit, security]
+    steps:
+      - name: Passed in merge queue (verified by merge-gate)
+        if: github.event_name == 'merge_group'
+        run: echo "merge-gate re-verifies this change against the latest main"
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+      - name: Mask account id
+        if: github.event_name == 'pull_request'
+        run: echo "::add-mask::${{ secrets.AWS_ACCOUNT_ID }}"
+      - uses: aws-actions/configure-aws-credentials@v6
+        if: github.event_name == 'pull_request'
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/gh-shop-pr
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: Run ${{ matrix.stage }} in CodeBuild
+        if: github.event_name == 'pull_request'
+        uses: aws-actions/aws-codebuild-run-build@v1
+        env:
+          STAGE: ${{ matrix.stage }}
+          CHANGE_ID: pr-${{ github.event.pull_request.number }}
+          TREE_SHA: pr-${{ github.event.pull_request.head.sha }}
+        with:
+          project-name: shop-pr
+          env-vars-for-codebuild: STAGE,CHANGE_ID,TREE_SHA
+
+  merge-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Passed on pull request (runs in merge queue)
+        if: github.event_name == 'pull_request'
+        run: echo "merge-gate runs when the pull request is added to the merge queue"
+      - uses: actions/checkout@v7
+        if: github.event_name == 'merge_group'
+      - name: Mask account id
+        if: github.event_name == 'merge_group'
+        run: echo "::add-mask::${{ secrets.AWS_ACCOUNT_ID }}"
+      - uses: aws-actions/configure-aws-credentials@v6
+        if: github.event_name == 'merge_group'
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/gh-shop-queue
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+          role-duration-seconds: 5400
+      - name: Identify change
+        if: github.event_name == 'merge_group'
+        id: change
+        env:
+          QUEUE_REF: ${{ github.ref_name }}
+        run: |
+          {
+            echo "tree_sha=$(ci/scripts/tree-sha.sh)"
+            echo "change_id=mq-$(sed -E 's|.*/pr-([0-9]+)-.*|\1|' <<<"$QUEUE_REF")"
+            echo "holder=${GITHUB_REPOSITORY}/${GITHUB_RUN_ID}/${GITHUB_RUN_ATTEMPT}"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build, test and publish images
+        if: github.event_name == 'merge_group'
+        uses: aws-actions/aws-codebuild-run-build@v1
+        env:
+          MODE: build
+          TREE_SHA: ${{ steps.change.outputs.tree_sha }}
+          CHANGE_ID: ${{ steps.change.outputs.change_id }}
+        with:
+          project-name: shop-merge
+          env-vars-for-codebuild: MODE,TREE_SHA,CHANGE_ID
+      - name: Lease a staging environment
+        if: github.event_name == 'merge_group'
+        id: lease
+        run: |
+          slot=$(LEASE_STATS_FILE="$GITHUB_STEP_SUMMARY" ci/scripts/lease.sh staging "${{ steps.change.outputs.holder }}" 2700 3600)
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          echo "Staging environment: \`$slot\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Deploy to ${{ steps.lease.outputs.slot }}
+        if: github.event_name == 'merge_group'
+        uses: aws-actions/aws-codebuild-run-build@v1
+        env:
+          TARGET_ENV: ${{ steps.lease.outputs.slot }}
+          TREE_SHA: ${{ steps.change.outputs.tree_sha }}
+          CHANGE_ID: ${{ steps.change.outputs.change_id }}
+        with:
+          project-name: shop-deploy
+          env-vars-for-codebuild: TARGET_ENV,TREE_SHA,CHANGE_ID
+      - name: End-to-end tests on ${{ steps.lease.outputs.slot }}
+        if: github.event_name == 'merge_group'
+        uses: aws-actions/aws-codebuild-run-build@v1
+        env:
+          TARGET_ENV: ${{ steps.lease.outputs.slot }}
+          SUITE: full
+          TREE_SHA: ${{ steps.change.outputs.tree_sha }}
+          CHANGE_ID: ${{ steps.change.outputs.change_id }}
+        with:
+          project-name: shop-e2e
+          env-vars-for-codebuild: TARGET_ENV,SUITE,TREE_SHA,CHANGE_ID
+      - name: Mark artifact verified
+        if: github.event_name == 'merge_group'
+        uses: aws-actions/aws-codebuild-run-build@v1
+        env:
+          MODE: mark-verified
+          TREE_SHA: ${{ steps.change.outputs.tree_sha }}
+          CHANGE_ID: ${{ steps.change.outputs.change_id }}
+        with:
+          project-name: shop-merge
+          env-vars-for-codebuild: MODE,TREE_SHA,CHANGE_ID
+      - name: Release staging environment
+        if: always() && steps.lease.outputs.slot != ''
+        run: ci/scripts/release-lease.sh "${{ steps.lease.outputs.slot }}" "${{ steps.change.outputs.holder }}"
