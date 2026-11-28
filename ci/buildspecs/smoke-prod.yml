@@ -1,0 +1,25 @@
+# Read-only smoke tests against production from inside the VPC.
+version: 0.2
+env:
+  shell: bash
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - export STARTED=$(date +%s) TARGET_ENV=prod
+      - corepack enable
+      - pnpm install --frozen-lockfile --filter @shop/e2e...
+      - pnpm --filter @shop/e2e exec playwright install --with-deps chromium
+  build:
+    commands:
+      - export BASE_URL=$(ci/scripts/env-url.sh prod)
+      - ci/scripts/wait-healthy.sh "$BASE_URL/api/health" 300
+      - pnpm --filter @shop/e2e test:smoke
+  post_build:
+    commands:
+      - ci/scripts/emit-timing.sh smoke-prod "$([ "$CODEBUILD_BUILD_SUCCEEDING" = 1 ] && echo success || echo failure)" "$STARTED" || echo "timing record not written"
+reports:
+  e2e-tests:
+    files: ["e2e/reports/junit/**/*.xml"]
+    file-format: JUNITXML

@@ -1,4 +1,4 @@
-# End-to-end tests against TARGET_ENV from inside the VPC. SUITE: full | smoke.
+# End-to-end tests against a non-production TARGET_ENV from inside the VPC. SUITE: full | smoke.
 version: 0.2
 env:
   shell: bash
@@ -13,6 +13,7 @@ phases:
       - pnpm --filter @shop/e2e exec playwright install --with-deps chromium
   build:
     commands:
+      - '[ "$TARGET_ENV" != prod ] || { echo "prod is tested only by the prod smoke project"; exit 1; }'
       - export BASE_URL=$(ci/scripts/env-url.sh "$TARGET_ENV")
       - ci/scripts/wait-healthy.sh "$BASE_URL/api/health" 300
       - pnpm --filter @shop/e2e "test:${SUITE:-full}"
