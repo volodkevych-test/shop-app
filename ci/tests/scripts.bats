@@ -84,3 +84,32 @@ setup() {
   [ "$(jq -r .duration_s <<<"$output")" = 60 ]
   [ "$(jq -r .change <<<"$output")" = pr-7 ]
 }
+
+@test "mark-verified tags the tested image" {
+  echo sha256:aaa > "$AWS_STUB_DIR/digest-api-t1"; echo sha256:bbb > "$AWS_STUB_DIR/digest-web-t1"
+  run --separate-stderr "$SCRIPTS/mark-verified.sh" t1
+  [ "$status" -eq 0 ]
+  [ "$(grep -c 'image-tag verified-t1' "$AWS_STUB_DIR/puts")" -eq 2 ]
+}
+
+@test "mark-verified accepts an existing verified tag on the same digest" {
+  echo sha256:aaa > "$AWS_STUB_DIR/digest-api-t1"; echo sha256:aaa > "$AWS_STUB_DIR/digest-api-verified-t1"
+  SERVICES=api run --separate-stderr "$SCRIPTS/mark-verified.sh" t1
+  [ "$status" -eq 0 ]
+  [ ! -f "$AWS_STUB_DIR/puts" ]
+}
+
+@test "mark-verified fails when the verified tag points to a different image" {
+  echo sha256:aaa > "$AWS_STUB_DIR/digest-api-t1"; echo sha256:evil > "$AWS_STUB_DIR/digest-api-verified-t1"
+  SERVICES=api run --separate-stderr "$SCRIPTS/mark-verified.sh" t1
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"different image"* ]]
+}
+
+@test "current_task_definition prefers the PRIMARY task set" {
+  echo '{"services":[{"taskDefinition":"td:1","taskSets":[{"status":"ACTIVE","taskDefinition":"td:2"},{"status":"PRIMARY","taskDefinition":"td:3"}]}]}' > "$AWS_STUB_DIR/services.json"
+  source "$SCRIPTS/lib.sh"; source "$SCRIPTS/deploy-lib.sh"
+  [ "$(current_task_definition shop svc)" = "td:3" ]
+  echo '{"services":[{"taskDefinition":"td:1","taskSets":[]}]}' > "$AWS_STUB_DIR/services.json"
+  [ "$(current_task_definition shop svc)" = "td:1" ]
+}

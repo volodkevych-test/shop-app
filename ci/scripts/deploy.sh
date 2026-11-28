@@ -3,7 +3,7 @@
 # Deploys image <tree_sha> of each service to <env> with CodeDeploy ECS blue/green.
 # The new task definition copies the service's current one and only swaps the image,
 # so infrastructure keeps ownership of env vars, roles and sizing.
-export SCRIPT_NAME="deploy"; source "$(dirname "$0")/lib.sh"
+export SCRIPT_NAME="deploy"; source "$(dirname "$0")/lib.sh"; source "$(dirname "$0")/deploy-lib.sh"
 env=$1 tree=$2
 cluster=${ECS_CLUSTER:-shop} app=${CODEDEPLOY_APP:-shop}
 [[ "$env" == "prod" && "${ALLOW_PROD:-0}" != "1" ]] && die "prod deploys only via the promote project"
@@ -11,7 +11,7 @@ cluster=${ECS_CLUSTER:-shop} app=${CODEDEPLOY_APP:-shop}
 deploy_service() {
   local svc=$1 service="shop-$env-$1" repo_uri current td new_arn appspec dep_id
   repo_uri=$(aws ecr describe-repositories --repository-names "shop/$svc" --query 'repositories[0].repositoryUri' --output text)
-  current=$(aws ecs describe-services --cluster "$cluster" --services "$service" --query 'services[0].taskDefinition' --output text)
+  current=$(current_task_definition "$cluster" "$service")
   [[ "$current" != "None" ]] || die "service $service not found"
   td=$(aws ecs describe-task-definition --task-definition "$current" --query taskDefinition --output json |
     jq --arg c "$svc" --arg img "$repo_uri:$tree" '

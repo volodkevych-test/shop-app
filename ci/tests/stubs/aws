@@ -11,5 +11,12 @@ case "$1 $2" in
     if [[ -f "$AWS_STUB_DIR/fail" ]]; then echo "AccessDenied for arn:aws:iam::$(printf "9%.0s" {1..12}):role/x" >&2; exit 254; fi
     ;;
   "ecr describe-images") [[ -f "$AWS_STUB_DIR/image-$(sed -E 's/.*shop\/([a-z]+).*imageTag=([^ ]+).*/\1-\2/' <<<"$*")" ]] || exit 254 ;;
+  "ecr batch-get-image")
+    tag=$(sed -E 's/.*imageTag=([^ ]+).*/\1/' <<<"$*"); svc=$(sed -E 's/.*shop\/([a-z]+).*/\1/' <<<"$*")
+    f="$AWS_STUB_DIR/digest-$svc-$tag"
+    if [[ "$*" == *imageManifest* ]]; then [[ -f "$f" ]] && echo "manifest-$(cat "$f")" || echo None
+    else [[ -f "$f" ]] && cat "$f" || echo None; fi ;;
+  "ecr put-image") echo "put-image $*" >> "$AWS_STUB_DIR/puts" ;;
+  "ecs describe-services") cat "$AWS_STUB_DIR/services.json" ;;
   *) echo "unexpected aws call: $*" >&2; exit 99 ;;
 esac
