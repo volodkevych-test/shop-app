@@ -1,0 +1,13 @@
+# Promotes the merge-queue-verified artifact for TREE_SHA to prod. Never rebuilds.
+version: 0.2
+env:
+  shell: bash
+phases:
+  build:
+    commands:
+      - export STARTED=$(date +%s) TARGET_ENV=prod
+      - ci/scripts/resolve-artifact.sh "$TREE_SHA" 1
+      - ALLOW_PROD=1 ci/scripts/deploy.sh prod "$TREE_SHA"
+  post_build:
+    commands:
+      - ci/scripts/emit-timing.sh promote "$([ "$CODEBUILD_BUILD_SUCCEEDING" = 1 ] && echo success || echo failure)" "$STARTED" || echo "timing record not written"

@@ -1,0 +1,28 @@
+# Per-change verification for pull requests. STAGE: build | unit | security.
+version: 0.2
+env:
+  shell: bash
+  variables:
+    GITLEAKS_VERSION: "8.30.1"
+    OSV_SCANNER_VERSION: "2.7.1"
+    TRIVY_VERSION: "0.76.2"
+    SEMGREP_VERSION: "1.187.0"
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - export STARTED=$(date +%s)
+      - corepack enable
+      - pnpm install --frozen-lockfile
+      - if [ "$STAGE" = security ]; then ci/scripts/install-scanners.sh; fi
+  build:
+    commands:
+      - ci/scripts/pr-stage.sh "$STAGE"
+  post_build:
+    commands:
+      - ci/scripts/emit-timing.sh "pr-$STAGE" "$([ "$CODEBUILD_BUILD_SUCCEEDING" = 1 ] && echo success || echo failure)" "$STARTED" || echo "timing record not written"
+reports:
+  unit-tests:
+    files: ["reports/junit/**/*.xml"]
+    file-format: JUNITXML

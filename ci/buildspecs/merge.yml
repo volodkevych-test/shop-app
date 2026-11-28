@@ -1,0 +1,29 @@
+# Merge-queue verification. MODE: build (verify + push images) | mark-verified.
+version: 0.2
+env:
+  shell: bash
+  variables:
+    GITLEAKS_VERSION: "8.30.1"
+    OSV_SCANNER_VERSION: "2.7.1"
+    TRIVY_VERSION: "0.76.2"
+    SEMGREP_VERSION: "1.187.0"
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - export STARTED=$(date +%s)
+      - |
+        if [ "$MODE" = build ]; then
+          corepack enable && pnpm install --frozen-lockfile && ci/scripts/install-scanners.sh
+        fi
+  build:
+    commands:
+      - ci/scripts/merge-stage.sh "$MODE"
+  post_build:
+    commands:
+      - ci/scripts/emit-timing.sh "merge-$MODE" "$([ "$CODEBUILD_BUILD_SUCCEEDING" = 1 ] && echo success || echo failure)" "$STARTED" || echo "timing record not written"
+reports:
+  unit-tests:
+    files: ["reports/junit/**/*.xml"]
+    file-format: JUNITXML

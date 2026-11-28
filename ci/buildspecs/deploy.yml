@@ -1,0 +1,13 @@
+# Deploys TREE_SHA to a non-production env (TARGET_ENV) with CodeDeploy blue/green.
+version: 0.2
+env:
+  shell: bash
+phases:
+  build:
+    commands:
+      - export STARTED=$(date +%s)
+      - '[ "$TARGET_ENV" != prod ] || { echo "this project never deploys prod"; exit 1; }'
+      - ci/scripts/deploy.sh "$TARGET_ENV" "$TREE_SHA"
+  post_build:
+    commands:
+      - ci/scripts/emit-timing.sh deploy "$([ "$CODEBUILD_BUILD_SUCCEEDING" = 1 ] && echo success || echo failure)" "$STARTED" || echo "timing record not written"
