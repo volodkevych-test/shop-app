@@ -1,3 +1,4 @@
+import path from 'node:path';
 import js from '@eslint/js';
 import nextPlugin from '@next/eslint-plugin-next';
 import reactHooks from 'eslint-plugin-react-hooks';
@@ -44,7 +45,7 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'error',
     },
     settings: {
-      next: { rootDir: 'apps/web/' },
+      next: { rootDir: path.join(import.meta.dirname, 'apps/web') },
     },
   },
 );
