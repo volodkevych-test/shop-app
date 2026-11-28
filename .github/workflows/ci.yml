@@ -27,15 +27,20 @@ jobs:
       matrix:
         stage: [build, unit, security]
     steps:
+      - name: Reject pull requests from forks
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository
+        run: |
+          echo "::error::Checks for pull requests from forks are not run. A maintainer must push the branch to this repository."
+          exit 1
       - name: Passed in merge queue (verified by merge-gate)
         if: github.event_name == 'merge_group'
         run: echo "merge-gate re-verifies this change against the latest main"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
       - name: Mask account id
         if: github.event_name == 'pull_request'
         run: echo "::add-mask::${{ secrets.AWS_ACCOUNT_ID }}"
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         if: github.event_name == 'pull_request'
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/gh-shop-pr
@@ -43,7 +48,7 @@ jobs:
           mask-aws-account-id: true
       - name: Run ${{ matrix.stage }} in CodeBuild
         if: github.event_name == 'pull_request'
-        uses: aws-actions/aws-codebuild-run-build@v1
+        uses: aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b # v1.0.19
         env:
           STAGE: ${{ matrix.stage }}
           CHANGE_ID: pr-${{ github.event.pull_request.number }}
@@ -59,12 +64,12 @@ jobs:
       - name: Passed on pull request (runs in merge queue)
         if: github.event_name == 'pull_request'
         run: echo "merge-gate runs when the pull request is added to the merge queue"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'merge_group'
       - name: Mask account id
         if: github.event_name == 'merge_group'
         run: echo "::add-mask::${{ secrets.AWS_ACCOUNT_ID }}"
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         if: github.event_name == 'merge_group'
         with:
           role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/gh-shop-queue
@@ -84,7 +89,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
       - name: Build, test and publish images
         if: github.event_name == 'merge_group'
-        uses: aws-actions/aws-codebuild-run-build@v1
+        uses: aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b # v1.0.19
         env:
           MODE: build
           TREE_SHA: ${{ steps.change.outputs.tree_sha }}
@@ -96,22 +101,23 @@ jobs:
         if: github.event_name == 'merge_group'
         id: lease
         run: |
-          slot=$(LEASE_STATS_FILE="$GITHUB_STEP_SUMMARY" ci/scripts/lease.sh staging "${{ steps.change.outputs.holder }}" 2700 3600)
+          slot=$(LEASE_STATS_FILE="$GITHUB_STEP_SUMMARY" ci/scripts/lease.sh staging "${{ steps.change.outputs.holder }}" 5700 3600)
           echo "slot=$slot" >> "$GITHUB_OUTPUT"
           echo "Staging environment: \`$slot\`" >> "$GITHUB_STEP_SUMMARY"
       - name: Deploy to ${{ steps.lease.outputs.slot }}
         if: github.event_name == 'merge_group'
-        uses: aws-actions/aws-codebuild-run-build@v1
+        uses: aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b # v1.0.19
         env:
           TARGET_ENV: ${{ steps.lease.outputs.slot }}
           TREE_SHA: ${{ steps.change.outputs.tree_sha }}
           CHANGE_ID: ${{ steps.change.outputs.change_id }}
         with:
           project-name: shop-deploy
+          hide-cloudwatch-logs: true
           env-vars-for-codebuild: TARGET_ENV,TREE_SHA,CHANGE_ID
       - name: End-to-end tests on ${{ steps.lease.outputs.slot }}
         if: github.event_name == 'merge_group'
-        uses: aws-actions/aws-codebuild-run-build@v1
+        uses: aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b # v1.0.19
         env:
           TARGET_ENV: ${{ steps.lease.outputs.slot }}
           SUITE: full
@@ -122,7 +128,7 @@ jobs:
           env-vars-for-codebuild: TARGET_ENV,SUITE,TREE_SHA,CHANGE_ID
       - name: Mark artifact verified
         if: github.event_name == 'merge_group'
-        uses: aws-actions/aws-codebuild-run-build@v1
+        uses: aws-actions/aws-codebuild-run-build@7e46c3fa1c1f217e26a73712796b1f78938b534b # v1.0.19
         env:
           MODE: mark-verified
           TREE_SHA: ${{ steps.change.outputs.tree_sha }}
