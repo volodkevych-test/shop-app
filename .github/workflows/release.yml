@@ -39,7 +39,7 @@ jobs:
             echo "tree_sha=$(ci/scripts/tree-sha.sh)"
             echo "change_id=main-${GITHUB_SHA::12}"
           } >> "$GITHUB_OUTPUT"
-      - name: Promote verified artifact and smoke-test production
+      - name: Promote verified artifact
         uses: aws-actions/aws-codebuild-run-build@v1
         env:
           TREE_SHA: ${{ steps.change.outputs.tree_sha }}
@@ -47,3 +47,13 @@ jobs:
         with:
           project-name: shop-promote
           env-vars-for-codebuild: TREE_SHA,CHANGE_ID
+      - name: Production smoke tests
+        uses: aws-actions/aws-codebuild-run-build@v1
+        env:
+          TARGET_ENV: prod
+          SUITE: smoke
+          TREE_SHA: ${{ steps.change.outputs.tree_sha }}
+          CHANGE_ID: ${{ steps.change.outputs.change_id }}
+        with:
+          project-name: shop-e2e
+          env-vars-for-codebuild: TARGET_ENV,SUITE,TREE_SHA,CHANGE_ID

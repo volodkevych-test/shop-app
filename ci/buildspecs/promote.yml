@@ -1,28 +1,13 @@
-# Promotes the merge-queue-verified artifact for TREE_SHA to prod, then runs the
-# read-only smoke suite against prod from inside the VPC. Never rebuilds.
+# Promotes the merge-queue-verified artifact for TREE_SHA to prod. Never rebuilds.
 version: 0.2
 env:
   shell: bash
 phases:
-  install:
-    runtime-versions:
-      nodejs: 22
-    commands:
-      - export STARTED=$(date +%s) TARGET_ENV=prod
-      - corepack enable
-      - pnpm install --frozen-lockfile --filter @shop/e2e...
-      - pnpm --filter @shop/e2e exec playwright install --with-deps chromium
   build:
     commands:
+      - export STARTED=$(date +%s) TARGET_ENV=prod
       - ci/scripts/resolve-artifact.sh "$TREE_SHA" 1
       - ALLOW_PROD=1 ci/scripts/deploy.sh prod "$TREE_SHA"
-      - export BASE_URL=$(ci/scripts/env-url.sh prod)
-      - ci/scripts/wait-healthy.sh "$BASE_URL/api/health" 300
-      - pnpm --filter @shop/e2e test:smoke
   post_build:
     commands:
       - ci/scripts/emit-timing.sh promote "$([ "$CODEBUILD_BUILD_SUCCEEDING" = 1 ] && echo success || echo failure)" "$STARTED" || echo "timing record not written"
-reports:
-  e2e-tests:
-    files: ["e2e/reports/junit/**/*.xml"]
-    file-format: JUNITXML
