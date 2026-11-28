@@ -1,0 +1,33 @@
+{
+  "name": "@shop/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shop HTTP API (Fastify) backed by DynamoDB.",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1179.0",
+    "@aws-sdk/lib-dynamodb": "^3.1179.0",
+    "fastify": "^5.12.0",
+    "zod": "^4.6.0"
+  },
+  "devDependencies": {
+    "@shop/contracts": "workspace:*",
+    "@types/node": "^22.20.0",
+    "aws-sdk-client-mock": "^4.1.0",
+    "tsup": "^8.5.0",
+    "tsx": "^4.23.0",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.0"
+  }
+}
