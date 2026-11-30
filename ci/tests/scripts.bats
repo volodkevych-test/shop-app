@@ -113,3 +113,18 @@ setup() {
   echo '{"services":[{"taskDefinition":"td:1","taskSets":[]}]}' > "$AWS_STUB_DIR/services.json"
   [ "$(current_task_definition shop svc)" = "td:1" ]
 }
+
+@test "lease-all takes every slot in the pool" {
+  run --separate-stderr "$SCRIPTS/lease-all.sh" staging infra-run 60 5
+  [ "$status" -eq 0 ]
+  [ "$output" = "staging-1 staging-2 staging-3" ]
+  [ "$(grep -c 'update-item' "$AWS_STUB_DIR/calls")" -eq 3 ]
+}
+
+@test "lease-all releases what it took when a slot stays busy" {
+  touch "$AWS_STUB_DIR/busy-staging-3"
+  run --separate-stderr "$SCRIPTS/lease-all.sh" staging infra-run 60 0
+  [ "$status" -ne 0 ]
+  [[ "$stderr" == *"could not drain"* ]]
+  [ "$(grep -c 'REMOVE holder' "$AWS_STUB_DIR/calls")" -eq 2 ]
+}
