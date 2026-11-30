@@ -128,3 +128,11 @@ setup() {
   [[ "$stderr" == *"could not drain"* ]]
   [ "$(grep -c 'REMOVE holder' "$AWS_STUB_DIR/calls")" -eq 2 ]
 }
+
+@test "deploy keeps the running version when the image is missing and that is allowed" {
+  ALLOW_MISSING_IMAGE=1 run --separate-stderr "$SCRIPTS/deploy.sh" staging-1 nope
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"keeping the running version"* ]]
+  run --separate-stderr "$SCRIPTS/deploy.sh" staging-1 nope
+  [ "$status" -ne 0 ]
+}

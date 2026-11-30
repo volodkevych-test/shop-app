@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: deploy.sh <env> <tree_sha>
+# Usage: deploy.sh <env> <tree_sha>   (ALLOW_MISSING_IMAGE=1: no-op if the images do not exist)
 # Deploys image <tree_sha> of each service to <env> with CodeDeploy ECS blue/green.
 # The new task definition copies the service's current one and only swaps the image,
 # so infrastructure keeps ownership of env vars, roles and sizing.
@@ -30,6 +30,15 @@ deploy_service() {
   fi
   log "$service: deployment $dep_id succeeded"
 }
+
+for svc in ${SERVICES:-api web}; do
+  if ! aws ecr describe-images --repository-name "shop/$svc" --image-ids "imageTag=$tree" >/dev/null 2>&1; then
+    # Infra verification deploys "whatever main has"; before the first app release there is nothing yet.
+    [[ "${ALLOW_MISSING_IMAGE:-0}" == "1" ]] || die "image shop/$svc:${tree:0:12} not found"
+    log "no image shop/$svc:${tree:0:12}; keeping the running version of $env"
+    exit 0
+  fi
+done
 
 # API first: web depends on the API contract.
 for svc in ${SERVICES:-api web}; do deploy_service "$svc"; done
