@@ -23,6 +23,10 @@ FROM public.ecr.aws/docker/library/node:22-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=8080
 WORKDIR /app
+# The runtime only needs node; package managers bundled in the base image are unused attack surface.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY --from=build /out/package.json ./package.json
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/dist ./dist
