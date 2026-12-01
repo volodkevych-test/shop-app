@@ -100,3 +100,10 @@ build specs in `ci/buildspecs`, and deployments use AWS CodeDeploy blue/green de
 3. **Release**: after a merge, the verified images are promoted to production and checked with the smoke suite.
 
 The infrastructure for these environments lives in a separate repository.
+
+## Release flow
+
+1. Pull request: build, unit tests and security scans run for every change in parallel.
+2. Merge queue: the change is combined with the latest `main`, deployed to a free staging environment and verified with end-to-end tests.
+3. After merge: the verified images are promoted to production without a rebuild, then smoke-tested.
+
