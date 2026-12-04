@@ -23,6 +23,8 @@ FROM public.ecr.aws/docker/library/node:22-alpine AS runtime
 ENV NODE_ENV=production \
     PORT=8080
 WORKDIR /app
+# Pick up OS security fixes published after the base image was built.
+RUN apk upgrade --no-cache
 # The runtime only needs node; package managers bundled in the base image are unused attack surface.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
